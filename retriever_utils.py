@@ -51,42 +51,54 @@ def augment_prompt(task: Dict, retrieved: List[Tuple[Dict, float]]) -> Dict:
 
 
 def read_documents_from_disk(source: str, version: str, debug: bool, base_path: str) -> List[Dict]:
-    apis = []
-
-    if "enriched" in source or "enriched" in version:
-        # Assuming folder is at the same level as data/
-        path = os.path.join(base_path, "..", "enriched_data", f"{version}.jsonl")
-    else:
-        # Standard logic
-        source_ = "torch" if "torch" in source else "matplotlib" if "matplotlib" in source else source
-        path = os.path.join(base_path, source_, f"{version}.jsonl")
-
+    """
+    Reads API documents from disk based on the source (torch/matplotlib) and version.
+    Base path is typically: /workspace/Lib_Eval/data/package_apis
+    """
+    # 1. Resolve the core package name (e.g., 'enriched_torch' -> 'torch')
     if "torch" in source:
-        source_ = "torch"
+        package_name = "torch"
     elif "matplotlib" in source:
-        source_ = "matplotlib"
+        package_name = "matplotlib"
     else:
-        source_ = source
+        package_name = source
 
-    path = os.path.join(base_path, source_, f"{version}.jsonl")
-    print("Loading APIs from:", path)
+    # 2. Determine the correct file path
+    # Check if we are looking for enriched data or standard package data
+    if "enriched" in source or "enriched" in version:
+        # Looking for files in: /workspace/Lib_Eval/data/enriched_data/
+        path = os.path.join(base_path, "..", "enriched_data", f"{version}.jsonl")
+        
+        # Fallback: If enriched file doesn't exist, use the standard package API file
+        if not os.path.exists(path):
+            path = os.path.join(base_path, package_name, f"{version}.jsonl")
+    else:
+        # Standard path: /workspace/Lib_Eval/data/package_apis/torch/v_1_6_0.jsonl
+        path = os.path.join(base_path, package_name, f"{version}.jsonl")
+
+    print(f"Loading APIs from: {path}")
     logging.info(f"Loading APIs from: {path}")
 
-    if debug:
-        this_apis = [json.loads(l) for l in open(path, "r")][:100]
-    else:
-        this_apis = [json.loads(l) for l in open(path, "r")]
+    # 3. Read and parse the JSONL file
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            if debug:
+                # Load only first 100 for debugging
+                this_apis = []
+                for i, line in enumerate(f):
+                    if i >= 100: break
+                    this_apis.append(json.loads(line))
+            else:
+                this_apis = [json.loads(line) for line in f]
+    except FileNotFoundError:
+        logging.error(f"Critical Error: API file not found at {path}")
+        return []
 
+    # 4. Attach package metadata to each API entry
     for d in this_apis:
-        if "torch" in source:
-            d["package"] = "torch"
-        elif "matplotlib" in source:
-            d["package"] = "matplotlib"
-        else:
-            d["package"] = source
+        d["package"] = package_name
 
-    apis.extend(this_apis)
-    return apis
+    return this_apis
 
 
 def setup_retrieval(use_retrieval: bool, retrieval_config: Dict, documents: List[Dict]) -> Tuple:

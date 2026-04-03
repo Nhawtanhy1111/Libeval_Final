@@ -4,8 +4,8 @@ set -euo pipefail
 # Configuration
 MODEL="mistral"
 SETTING="results_enriched"
-VERSIONS=("v_1_6_0" "v_1_10_0" "v_2_0_0")
-RETRIEVAL_DIR="codesage_num_ret_3_api_desc_true"
+#VERSIONS=("v_1_6_0" "v_1_10_0" "v_2_0_0")
+VERSIONS=("v_1_1_0" "v_1_2_0" "v_1_4_0" "v_1_6_0" "v_1_8_0" "v_1_10_0" "v_2_0_0")
 
 # Ensure logs directory exists
 mkdir -p "run_logs/$SETTING"
@@ -46,21 +46,28 @@ for V in "${VERSIONS[@]}"; do
 done
 
 # --- 3. AGGREGATION BLOCK ---
-echo "========================================"
+echo "=========================================================================="
 echo "FINAL ENRICHED SUMMARY TABLE"
-echo "========================================"
-printf "%-15s | %-10s | %-10s | %-10s\n" "Version" "EM (%)" "ES" "ID_F1"
-echo "------------------------------------------------------------"
+echo "=========================================================================="
+# Updated Header to include MRR
+printf "%-15s | %-10s | %-10s | %-10s | %-10s\n" "Version" "EM (%)" "ES" "ID_F1" "MRR"
+echo "--------------------------------------------------------------------------"
 
 for V in "${VERSIONS[@]}"; do
-    SUMMARY_FILE="./$SETTING/$RETRIEVAL_DIR/eval_examples/$MODEL/enriched_torch/task_${V}_enriched_doc_${V}_results.jsonl"
+    # Find the result file dynamically
+    SUMMARY_FILE=$(find "./$SETTING" -name "task_${V}_enriched_doc_${V}_results.jsonl" | head -n 1)
     
-    if [ -f "$SUMMARY_FILE" ]; then
-        EM=$(python3 -c "import json; print(json.load(open('$SUMMARY_FILE'))['em'])")
-        ES=$(python3 -c "import json; print(json.load(open('$SUMMARY_FILE'))['es'])")
-        F1=$(python3 -c "import json; print(json.load(open('$SUMMARY_FILE'))['id_f1'])")
-        printf "%-15s | %-10s | %-10s | %-10s\n" "$V" "$EM" "$ES" "$F1"
+    if [ -n "$SUMMARY_FILE" ] && [ -f "$SUMMARY_FILE" ]; then
+        # Extract all metrics including MRR
+        EM=$(python3 -c "import json; d=json.load(open('$SUMMARY_FILE')); print(d.get('em', 0.0))")
+        ES=$(python3 -c "import json; d=json.load(open('$SUMMARY_FILE')); print(d.get('es', 0.0))")
+        F1=$(python3 -c "import json; d=json.load(open('$SUMMARY_FILE')); print(d.get('id_f1', 0.0))")
+        MRR=$(python3 -c "import json; d=json.load(open('$SUMMARY_FILE')); print(d.get('mrr', 0.0))")
+        
+        # Print the row with MRR
+        printf "%-15s | %-10.2f | %-10.2f | %-10.2f | %-10.2f\n" "$V" "$EM" "$ES" "$F1" "$MRR"
     else
-        printf "%-15s | %-10s | %-10s | %-10s\n" "$V" "N/A" "N/A" "N/A"
+        printf "%-15s | %-10s | %-10s | %-10s | %-10s\n" "$V" "N/A" "N/A" "N/A" "N/A"
     fi
 done
+echo "=========================================================================="

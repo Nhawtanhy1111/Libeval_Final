@@ -95,7 +95,7 @@ def generate_code_completion(
             }
         }
         try:
-            response = requests.post(url, json=payload, timeout=60)
+            response = requests.post(url, json=payload, timeout=500)
             res_json = response.json()
             # Clean generation: Ollama gives only the NEW text
             raw_gen = res_json.get("response", "").strip()
@@ -214,7 +214,7 @@ def generate_with_retrieval_for_sample(
 
     # Apply RAG augmentation if we have results above threshold
     if retrieved and retrieved[0][1] >= conf_thresh:
-        sample["retrieved_apis"] = [r[0].get("API_Call") for r in retrieved]
+        sample["retrieved_apis"] = [ (r[0].get("API_Call") or r[0].get("api") or r[0].get("API_Name") or "") for r in retrieved ]
         sample = augment_prompt(sample, retrieved)
         
     return generate_for_sample(
